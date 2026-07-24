@@ -1,0 +1,22 @@
+# Environments
+.env
+venv/
+__pycache__/
+*.pyc
+
+# Data (keep repo light — generated/downloaded, not source)
+data/*.csv
+data/*.db
+*.faiss
+
+# ML artifacts
+*.pkl
+*.joblib
+models_saved/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
