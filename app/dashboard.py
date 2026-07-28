@@ -104,17 +104,46 @@ if vendor_options:
         st.write(f"**Avg Delay:** {detail['avg_delay_days']} days")
 
     with detail_col2:
-        if detail.get("top_factors"):
-            factors_df = pd.DataFrame(
-                list(detail["top_factors"].items()), columns=["Factor", "SHAP Impact"]
-            ).sort_values("SHAP Impact")
-            fig = px.bar(
-                factors_df, x="SHAP Impact", y="Factor", orientation="h",
-                title="What's driving this vendor's risk score",
-                color="SHAP Impact", color_continuous_scale=["#2ca02c", "#d62728"],
-            )
-            st.plotly_chart(fig, use_container_width=True)
+        top_factors = detail.get("top_factors")
+        if top_factors:
+            # Two possible shapes: pure SHAP values (all numeric -> bar chart)
+            # or a live-adjustment summary (mixed number + text -> readable list)
+            is_pure_shap = all(isinstance(v, (int, float)) for v in top_factors.values())
+
+            if is_pure_shap:
+                factors_df = pd.DataFrame(
+                    list(top_factors.items()), columns=["Factor", "SHAP Impact"]
+                ).sort_values("SHAP Impact")
+                fig = px.bar(
+                    factors_df, x="SHAP Impact", y="Factor", orientation="h",
+                    title="What's driving this vendor's risk score",
+                    color="SHAP Impact", color_continuous_scale=["#2ca02c", "#d62728"],
+                )
+                st.plotly_chart(fig, use_container_width=True)
+            else:
+                st.markdown("**Live risk breakdown**")
+                if "baseline_model_score" in top_factors:
+                    st.write(f"📊 Baseline model score (from historical behavior): **{top_factors['baseline_model_score']}**")
+                if "weather_signal" in top_factors:
+                    st.write(f"🌦️ Current weather: {top_factors['weather_signal']}")
+                if "news_signal" in top_factors:
+                    st.write(f"📰 Recent news: {top_factors['news_signal']}")
         else:
             st.info("No risk score computed yet for this vendor.")
+
+    # --- Alternative vendor recommendations (only worth showing for risky vendors) ---
+    if detail["risk_level"] in ("high", "medium"):
+        st.markdown("#### Suggested Alternatives")
+        try:
+            alt_response = requests.get(f"{API_BASE}/vendors/{selected_id}/alternatives")
+            alt_response.raise_for_status()
+            alternatives = alt_response.json()
+            if alternatives:
+                alt_df = pd.DataFrame(alternatives)[["name", "country", "category", "health_score", "risk_level"]]
+                st.dataframe(alt_df, use_container_width=True, hide_index=True)
+            else:
+                st.caption("No safer alternative found in the same category right now.")
+        except requests.exceptions.RequestException:
+            st.caption("Could not load alternatives (similarity data may not be computed yet).")
 else:
     st.info("No vendors match the current filters.")

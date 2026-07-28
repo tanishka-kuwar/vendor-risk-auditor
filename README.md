@@ -28,10 +28,33 @@ are used as proxy "vendor" entities -- documented explicitly, not hidden.
 - **Explainability**: SHAP values expose the top factors behind every
   individual vendor's score
 
+## Live risk signals
+
+The XGBoost model provides a **baseline** score from real historical
+behavior. Live weather (OpenWeatherMap) and news (GNews) signals then apply a
+transparent, rule-based **adjustment** on top -- they are intentionally NOT
+fed into the trained model, since no historical weather/news data exists
+paired with past outcomes to train on legitimately. Weather severity is
+derived from real condition codes; news severity uses a keyword heuristic
+(no labeled dataset exists to train a classifier on this signal either).
+
+## Alternative vendor recommendations
+
+For any medium/high risk vendor, the system suggests alternatives using
+cosine similarity over a scaled vendor performance profile (category, delay,
+defect rate, health score) -- filtered to only recommend vendors that are
+BOTH similar AND meaningfully, absolutely safer (not just relatively better
+than an already-bad vendor). Live health scores are fetched fresh from the
+database at request time, not cached, since scores change every time
+external signals are refreshed.
+
 ## Architecture
 
 ```
 Real CSV data -> PostgreSQL/SQLite -> feature engineering -> XGBoost + SHAP
+                                                                    |
+                                                                    v
+                                            Live weather/news signals (adjustment layer)
                                                                     |
                                                                     v
                                                      FastAPI backend (REST API)
@@ -43,7 +66,7 @@ Real CSV data -> PostgreSQL/SQLite -> feature engineering -> XGBoost + SHAP
 ## Tech stack
 
 Python, FastAPI, SQLAlchemy, PostgreSQL/SQLite, XGBoost, scikit-learn, SHAP,
-Streamlit, Plotly.
+httpx (async external API calls), Streamlit, Plotly.
 
 ## Running locally
 
@@ -57,6 +80,8 @@ python -m app.ml.load_dataco_data
 python -m app.ml.feature_engineering
 python -m app.ml.train_model
 python -m app.ml.compute_risk_scores
+python -m app.ml.vendor_similarity
+python -m app.ml.fetch_external_signals   # requires OpenWeatherMap + GNews API keys in .env
 
 # Run the app (two terminals)
 uvicorn app.main:app --reload
@@ -67,5 +92,8 @@ streamlit run app/dashboard.py
 
 - "Vendors" are category-region proxies, not literal supplier entities
   (real supplier-level data is not publicly available)
-- Live weather/news risk signals are in progress
+- News severity uses a keyword heuristic, not a trained classifier -- no
+  labeled dataset exists mapping headlines to real vendor disruptions
+- GNews free tier caps at 100 requests/day, 1 request/second -- a production
+  system would need a paid tier or a caching layer between fetches
 - Trained on a single real dataset; would need broader data for production use
