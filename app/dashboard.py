@@ -13,8 +13,12 @@ import streamlit as st
 import requests
 import pandas as pd
 import plotly.express as px
+import os
 
-API_BASE = "http://127.0.0.1:8000"
+# Configurable so the same code works locally AND once deployed --
+# locally it defaults to your local FastAPI server; in production, set
+# API_BASE as a secret/env var pointing to your deployed Render URL.
+API_BASE = os.getenv("API_BASE", "http://127.0.0.1:8000")
 
 st.set_page_config(page_title="Vendor Risk Auditor", layout="wide")
 
